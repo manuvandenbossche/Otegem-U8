@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speeltijd U8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nuchter langs de lijn, groot en duimvriendelijk
+   IDEA: scorebord + wisselbank van een jeugdveld, alles op één scherm
+   PICTURE: grasgroen veld met compacte spelerstegels, bank eronder
+   COLOUR/TYPE: gras #1d6b35, krijtwit, hesjesgeel #ffd400; Barlow Condensed
+   LAYOUT: klok boven, veld + bank midden, wisselbalk en tabs onder */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f1,#0f1511);--ink:light-dark(#14201a,#e8efe9);--mute:light-dark(#5c6b62,#9aaba0);--card:light-dark(#fff,#18211b);--line:light-dark(#d9e0da,#2a362e);--gras:#1d6b35;--gras2:#18592c;--geel:#ffd400;--bank:light-dark(#e6e1d6,#2a2721);--rood:#d32f2f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.35 Barlow,system-ui,sans-serif;overflow:hidden}
+.app{height:100dvh;max-width:640px;margin:0 auto;display:flex;flex-direction:column;padding:6px 8px 0;gap:6px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;color:inherit;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible,.sp:focus-visible{outline:3px solid var(--geel);outline-offset:2px}
+.num{font-family:"Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.bord{background:#111;color:#fff;border-radius:14px;padding:8px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;flex:none}
+.kw{font:700 20px/1 "Barlow Condensed",sans-serif;color:#bbb;text-align:center}
+.kw small{display:block;font-size:12px;font-weight:600}
+.klok{font-size:clamp(44px,13vw,60px);line-height:1;font-weight:700;text-align:center}
+.klok.loopt{color:var(--geel)}
+.klok.op{color:#ff6b6b;animation:fl 1s steps(2) infinite}
+@keyframes fl{50%{opacity:.35}}
+.go{background:var(--geel);color:#111;font-weight:700;padding:0 14px;font-size:17px;min-height:52px;min-width:96px}
+.go.pauze{background:#fff}
+.stand{grid-column:1/-1;display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#ccc;flex-wrap:wrap}
+.stand b{color:#fff}
+.tbar{height:4px;background:#333;border-radius:2px;grid-column:1/-1;overflow:hidden}
+.tbar>div{height:100%;background:var(--geel)}
+</style>
+<header class="bord">
+  <div class="kw"><span id="kwNr">Q1</span><small id="kwVan">van 4</small></div>
+  <div class="klok num" id="klok">00:00</div>
+  <button class="go" id="go">▶ Start</button>
+  <div class="tbar"><div id="tbar" style="width:0"></div></div>
+  <div class="stand"><span>Totaal <b class="num" id="tot">00:00</b> / <span class="num" id="totMax">60:00</span></span><span>Keeper: <b id="kpNaam">–</b></span></div>
+</header>
+
+<style>
+.tab{flex:1;display:none;flex-direction:column;gap:6px;min-height:0}
+.tab.on{display:flex}
+.zone{border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:4px;min-height:0}
+.veld{flex:2;background:repeating-linear-gradient(90deg,var(--gras) 0 50px,var(--gras2) 50px 100px);border:2px solid #fff3}
+.bankz{flex:1.1;background:var(--bank)}
+.zk{display:flex;justify-content:space-between;font:700 15px/1.1 "Barlow Condensed",sans-serif;padding:0 4px}
+.veld .zk{color:#fff}.veld .zk span{color:#d8f0de}
+.bankz .zk span{color:var(--mute)}
+.zk .warn{color:#ffb4b4!important}
+.grid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;min-height:0}
+.sp{background:var(--card);color:var(--ink);border-radius:10px;padding:5px 7px;border:3px solid transparent;display:flex;flex-direction:column;justify-content:space-between;min-height:0;overflow:hidden;cursor:pointer;position:relative;user-select:none;-webkit-user-select:none;box-shadow:0 2px 0 #0002;transition:transform .1s}
+.sp:active{transform:scale(.96)}
+.sp.sel{border-color:var(--geel);background:light-dark(#fffbe0,#2f2b12)}
+.sp.kp{box-shadow:inset 0 0 0 2px var(--geel),0 2px 0 #0002}
+.sp .nm{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:30px}
+.sp .sg{font:700 clamp(20px,6vw,26px)/1 "Barlow Condensed",sans-serif}
+.sp .sub{font-size:12px;line-height:1.25;color:var(--mute);display:flex;justify-content:space-between;gap:4px}
+.lbl{position:absolute;left:0;right:0;bottom:0;font-size:11px;font-weight:700;text-align:center;line-height:16px}
+.lbl.uit{background:var(--rood);color:#fff}.lbl.in{background:var(--gras);color:#fff}
+.sp.met-lbl{padding-bottom:18px}
+.kb{position:absolute;top:3px;right:3px;min-height:28px;width:28px;border-radius:7px;background:var(--line);font-weight:700;font-size:13px;padding:0}
+.kb.on{background:var(--geel);color:#111}
+.leeg{grid-column:1/-1;align-self:center;text-align:center;font-size:14px;color:var(--mute)}
+.wbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px;flex:none}
+.sugs{display:flex;gap:4px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 4px 0 8px}
+.sugs span{font-size:13px;color:var(--mute);margin-right:auto;white-space:nowrap}
+.sugs button{min-height:36px;min-width:36px;padding:0 8px;background:var(--bank);font-weight:700}
+.wis{background:var(--geel);color:#111;font-weight:700;font-size:16px}
+.wis:disabled{background:var(--line);color:var(--mute);cursor:default}
+</style>
+<main class="tab on" id="t-match">
+  <section class="zone veld"><div class="zk">Op het veld <span id="cVeld"></span></div><div class="grid" id="gVeld"></div></section>
+  <section class="zone bankz"><div class="zk">Op de bank <span id="cBank"></span></div><div class="grid" id="gBank"></div></section>
+  <div class="wbar">
+    <div class="sugs" id="sugs"></div>
+    <button class="wis" id="wis" disabled>Kies spelers</button>
+  </div>
+</main>
+
+<style>
+.ovz{flex:1;overflow:auto;background:var(--card);border-radius:14px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--card)}
+th:first-child,td:first-child{text-align:left}
+td .b{height:5px;border-radius:3px;background:var(--line);margin-top:3px;overflow:hidden}
+td .b{height:7px;background:light-dark(#eee,#2a2a2a)}
+td .b>div{height:100%;background:var(--gras)}
+.st{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-right:6px;border:1px solid var(--line);color:var(--mute)}
+.st.v{background:var(--gras);border-color:var(--gras);color:#fff}
+.vt{font-size:12px;color:var(--mute);padding:8px}
+</style>
+<main class="tab" id="t-ovz">
+  <div class="ovz">
+    <table><thead><tr><th>Speler</th><th>Gespeeld</th><th>Bank</th><th>Keeper</th><th>Wissels</th></tr></thead><tbody id="ovz"></tbody></table>
+    <p class="vt">Groen = nu op het veld. Gesorteerd op speeltijd, minst gespeeld bovenaan.</p>
+  </div>
+</main>
+
+<style>
+.inst{flex:1;overflow:auto;background:var(--card);border-radius:14px;border:1px solid var(--line);padding:10px}
+.rij{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.rij label{flex:1 1 150px}
+.namen{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-bottom:10px}
+input,select{font:inherit;font-size:16px;padding:8px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+select{width:auto}
+.sec{background:var(--bank);padding:0 12px}
+.rd{background:var(--rood);color:#fff;padding:0 12px}
+.klein{font-size:13px;color:var(--mute);margin:4px 0 0}
+</style>
+<main class="tab" id="t-inst">
+  <div class="inst">
+    <div class="rij"><label for="nVeld">Spelers op het veld</label><select id="nVeld"></select></div>
+    <div class="rij"><label for="kMin">Minuten per kwart</label><select id="kMin"></select></div>
+    <div class="rij"><label for="kAant">Aantal kwarten</label><select id="kAant"></select></div>
+    <div class="namen" id="namen"></div>
+    <div class="rij">
+      <button class="sec" id="addBtn">+ Speler</button>
+      <button class="sec" id="shufBtn">Schud opstelling</button>
+      <button class="sec" id="tijdReset">Nieuwe match</button>
+      <button class="rd" id="allesReset">Alles wissen</button>
+    </div>
+    <p class="klein">Schud opstelling kiest willekeurig wie start en wie in doel staat; vóór de aftrap staat die knop ook op het wedstrijdscherm. Nieuwe match zet alle tijden op nul en houdt de namen. Tijden lopen alleen als de klok loopt en blijven op dit toestel bewaard, ook met vergrendeld scherm.</p>
+  </div>
+</main>
+
+<style>
+nav{display:grid;grid-template-columns:repeat(3,1fr);flex:none;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border-radius:0;font-weight:600;color:var(--mute);min-height:48px}
+nav button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--gras)}
+</style>
+<nav id="nav">
+  <button class="on" data-t="match">Wedstrijd</button>
+  <button data-t="ovz">Overzicht</button>
+  <button data-t="inst">Instellingen</button>
+</nav>
+
+</div>
+<script>
+{
+const KEY='u8-speeltijd-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const sp=()=>({speel:0,bank:0,keep:0,wissels:0});
+const NAMEN=['Remus','Sep','Benoit','Henri','Viek','Arthur','Leon','Otto'];
+const nieuw=()=>({veldN:5,kMin:15,kAant:4,loopt:false,laatste:0,klok:0,totaal:0,periode:1,keeper:1,
+  spelers:Array.from({length:8},(_,i)=>({id:i+1,naam:NAMEN[i],veld:i<5,...sp()}))});
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.spelers))S=nieuw();
+S.kMin=S.kMin||15;S.kAant=S.kAant||4;S.totaal=S.totaal||0;if(S.keeper===undefined)S.keeper=null;
+for(const p of S.spelers){p.keep=p.keep||0;p.wissels=p.wissels||0;if(p.naam==='Speler '+p.id&&NAMEN[p.id-1])p.naam=NAMEN[p.id-1]}
+let sel=new Set(),resetArm=null;
+const bewaar=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const lim=()=>S.kMin*60000;
+const vol=()=>S.klok>=lim();
+
+function tik(){
+  if(!S.loopt)return;
+  const nu=Date.now();let d=Math.max(0,nu-S.laatste);S.laatste=nu;
+  d=Math.min(d,lim()-S.klok);
+  S.klok+=d;S.totaal+=d;
+  for(const p of S.spelers){if(p.veld){p.speel+=d;if(S.keeper===p.id)p.keep+=d}else p.bank+=d}
+  if(vol()){S.loopt=false;try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}}
+}
+const veldS=()=>S.spelers.filter(p=>p.veld),bankS=()=>S.spelers.filter(p=>!p.veld);
+function eruit(ex){const v=veldS().filter(p=>p.id!==S.keeper&&!ex.has(p.id));return v.length?v.reduce((a,c)=>c.speel>a.speel?c:a):null}
+function erin(ex){const b=bankS().filter(p=>!ex.has(p.id));return b.length?b.reduce((a,c)=>(c.speel<a.speel||(c.speel===a.speel&&c.bank>a.bank))?c:a):null}
+
+function tegel(p,lbl){
+  const isK=p.veld&&S.keeper===p.id;
+  return `<div class="sp${sel.has(p.id)?' sel':''}${isK?' kp':''}${lbl?' met-lbl':''}" data-id="${p.id}" role="button" tabindex="0" aria-pressed="${sel.has(p.id)}">
+    <div class="nm">${esc(p.naam)}</div>
+    ${p.veld?`<button class="kb${isK?' on':''}" data-k="${p.id}" aria-label="Keeper" aria-pressed="${isK}">K</button>`:''}
+    <div class="sub"><span>Gespeeld</span></div>
+    <div class="sg num">${fmt(p.speel)}</div>
+    <div class="sub"><span>Bank</span><span class="num">${fmt(p.bank)}</span></div>
+    <div class="sub"><span>Keeper</span><span class="num">${fmt(p.keep)}</span></div>
+    ${lbl==='uit'?'<div class="lbl uit">eruit</div>':lbl==='in'?'<div class="lbl in">erin</div>':''}
+  </div>`;
+}
+function teken(){
+  const v=veldS(),b=bankS(),u=eruit(new Set()),i=erin(new Set());
+  $('gVeld').innerHTML=v.length?v.map(p=>tegel(p,b.length&&p===u?'uit':'')).join(''):'<div class="leeg" style="color:#d8f0de">Nog niemand op het veld</div>';
+  $('gBank').innerHTML=b.length?b.map(p=>tegel(p,p===i?'in':'')).join(''):'<div class="leeg">Niemand op de bank</div>';
+  const c=$('cVeld');c.textContent=`${v.length}/${S.veldN}`+(v.length>S.veldN?' · te veel':v.length<S.veldN?' · te weinig':'');
+  c.classList.toggle('warn',v.length!==S.veldN);
+  $('cBank').textContent=b.length;
+  knop();klok();
+  if($('t-ovz').classList.contains('on'))ovz();
+}
+function knop(){
+  const f=[...sel].filter(id=>S.spelers.find(p=>p.id===id)?.veld).length,b=sel.size-f,w=$('wis');
+  w.disabled=!sel.size;
+  const m=Math.min(bankS().length,veldS().filter(p=>p.id!==S.keeper).length,4);
+  if(!S.totaal&&!S.loopt){$('sugs').innerHTML='<button data-shuf="1" style="flex:1">Schud opstelling</button>';return}
+  $('sugs').innerHTML='<span>Voorstel</span>'+(m?Array.from({length:m},(_,k)=>`<button data-s="${k+1}" aria-label="Stel ${k+1} wissel${k?'s':''} voor">${k+1}×</button>`).join(''):'<span>–</span>');
+  w.textContent=!sel.size?'Kies spelers':f&&b?(f===b?`Wissel ${b} ⇄ ${f}`:`${b} erin, ${f} eruit`):b?`${b} erin`:`${f} eruit`;
+}
+function klok(){
+  const k=$('klok');k.textContent=fmt(S.klok);
+  k.classList.toggle('loopt',S.loopt);k.classList.toggle('op',vol()&&!S.loopt);
+  const laatste=S.periode>=S.kAant;
+  const g=$('go');
+  g.textContent=S.loopt?'❚❚ Pauze':vol()?(laatste?'Einde':'▶ Q'+(S.periode+1)):(S.klok?'▶ Verder':'▶ Start');
+  g.classList.toggle('pauze',S.loopt);g.disabled=vol()&&laatste;
+  $('kwNr').textContent='Q'+S.periode;$('kwVan').textContent='van '+S.kAant;
+  $('tbar').style.width=Math.min(100,S.klok/lim()*100)+'%';
+  $('tot').textContent=fmt(S.totaal);$('totMax').textContent=fmt(S.kMin*S.kAant*60000);
+  const kp=S.spelers.find(p=>p.veld&&p.id===S.keeper);$('kpNaam').textContent=kp?kp.naam:'–';
+}
+function ovz(){
+  const max=Math.max(1,...S.spelers.map(p=>p.speel));
+  $('ovz').innerHTML=[...S.spelers].sort((a,b)=>a.speel-b.speel).map(p=>`<tr>
+    <td><span class="st${p.veld?' v':''}">${p.veld?'veld':'bank'}</span>${esc(p.naam)}<div class="b"><div style="width:${Math.round(p.speel/max*100)}%"></div></div></td>
+    <td class="num">${fmt(p.speel)}</td><td class="num">${fmt(p.bank)}</td><td class="num">${fmt(p.keep)}</td><td class="num">${p.wissels}</td></tr>`).join('');
+}
+
+function doeWissel(){
+  tik();
+  const uit=S.spelers.filter(p=>sel.has(p.id)&&p.veld),inn=S.spelers.filter(p=>sel.has(p.id)&&!p.veld);
+  if(S.keeper&&uit.some(p=>p.id===S.keeper))S.keeper=inn.length?inn[0].id:null;
+  for(const p of [...uit,...inn]){p.veld=!p.veld;p.wissels++}
+  sel.clear();teken();bewaar();
+}
+$('wis').addEventListener('click',doeWissel);
+function schud(){
+  const a=[...S.spelers];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+  a.forEach((p,i)=>p.veld=i<S.veldN);
+  const v=a.filter(p=>p.veld);S.keeper=v.length?v[Math.floor(Math.random()*v.length)].id:null;
+  sel.clear();teken();bewaar();
+}
+$('shufBtn').addEventListener('click',schud);
+$('sugs').addEventListener('click',e=>{
+  if(e.target.dataset.shuf){schud();return}
+  const n=+e.target.dataset.s;if(!n)return;
+  sel.clear();
+  for(let k=0;k<n;k++){const u=eruit(sel),i=erin(sel);if(!u||!i)break;sel.add(u.id);sel.add(i.id)}
+  teken();
+});
+document.addEventListener('click',e=>{
+  const k=e.target.closest('[data-k]');
+  if(k){tik();const id=+k.dataset.k;S.keeper=S.keeper===id?null:id;teken();bewaar();return}
+  const t=e.target.closest('.sp');if(!t)return;
+  const id=+t.dataset.id;sel.has(id)?sel.delete(id):sel.add(id);teken();
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('sp')){e.preventDefault();e.target.click()}});
+
+$('go').addEventListener('click',()=>{
+  tik();
+  if(vol()){if(S.periode>=S.kAant)return;S.periode++;S.klok=0;S.loopt=true}
+  else S.loopt=!S.loopt;
+  S.laatste=Date.now();teken();bewaar();
+});
+
+$('nav').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  for(const x of $('nav').children)x.classList.toggle('on',x===b);
+  for(const t of ['match','ovz','inst'])$('t-'+t).classList.toggle('on',t===b.dataset.t);
+  if(b.dataset.t==='ovz')ovz();
+  if(b.dataset.t==='inst')namen();
+});
+
+const opts=(arr,v)=>arr.map(n=>`<option${n===v?' selected':''}>${n}</option>`).join('');
+function namen(){
+  $('nVeld').innerHTML=opts([3,4,5,6,7,8],S.veldN);
+  $('kMin').innerHTML=opts([5,8,10,12,15,20,25,30],S.kMin);
+  $('kAant').innerHTML=opts([1,2,3,4],S.kAant);
+  $('namen').innerHTML=S.spelers.map(p=>`<div style="display:flex;gap:4px"><input data-n="${p.id}" value="${esc(p.naam)}" aria-label="Naam speler ${p.id}"><button class="sec" data-del="${p.id}" aria-label="Verwijder ${esc(p.naam)}">✕</button></div>`).join('');
+}
+$('nVeld').addEventListener('change',e=>{S.veldN=+e.target.value;teken();bewaar()});
+$('kMin').addEventListener('change',e=>{tik();S.kMin=+e.target.value;teken();bewaar()});
+$('kAant').addEventListener('change',e=>{S.kAant=+e.target.value;teken();bewaar()});
+$('namen').addEventListener('input',e=>{const id=+e.target.dataset.n;if(!id)return;S.spelers.find(p=>p.id===id).naam=e.target.value||'Speler';teken();bewaar()});
+$('namen').addEventListener('click',e=>{const id=+e.target.dataset.del;if(!id)return;S.spelers=S.spelers.filter(p=>p.id!==id);sel.delete(id);if(S.keeper===id)S.keeper=null;namen();teken();bewaar()});
+$('addBtn').addEventListener('click',()=>{const id=Math.max(0,...S.spelers.map(p=>p.id))+1;S.spelers.push({id,naam:'Speler '+id,veld:false,...sp()});namen();teken();bewaar()});
+function arm(btn,actie){
+  if(resetArm===btn){resetArm=null;btn.textContent=btn.dataset.orig;actie();return}
+  if(resetArm)resetArm.textContent=resetArm.dataset.orig;
+  resetArm=btn;btn.dataset.orig=btn.dataset.orig||btn.textContent;btn.textContent='Zeker? Tik nog eens';
+  setTimeout(()=>{if(resetArm===btn){resetArm=null;btn.textContent=btn.dataset.orig}},4000);
+}
+$('tijdReset').addEventListener('click',e=>arm(e.currentTarget,()=>{S.loopt=false;S.klok=0;S.totaal=0;S.periode=1;for(const p of S.spelers)Object.assign(p,sp());sel.clear();teken();bewaar()}));
+$('allesReset').addEventListener('click',e=>arm(e.currentTarget,()=>{S=nieuw();sel.clear();namen();teken();bewaar()}));
+
+if(S.loopt&&!S.laatste)S.laatste=Date.now();
+tik();teken();
+let n=0;
+setInterval(()=>{if(!S.loopt)return;tik();teken();if(++n%4===0||!S.loopt)bewaar()},250);
+document.addEventListener('visibilitychange',()=>{tik();teken();bewaar()});
+}
+</script>
+</body>
+</html>
